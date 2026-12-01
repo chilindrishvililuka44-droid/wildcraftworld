@@ -1,0 +1,5 @@
+lobby:
+  world: wildcraft            # world name that has the lobby at 0,0
+  radius: 230                 # protected radius (no building, no PvP, no hostile mobs, no damage)
+  teleport-on-join: first     # first = new players only, always, never
+  spawn: {x: 0.5, y: 71.0, z: 58.5, yaw: 180.0}

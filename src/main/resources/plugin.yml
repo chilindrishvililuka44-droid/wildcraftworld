@@ -1,0 +1,16 @@
+name: WildCraftWorld
+version: '1.0.0'
+main: net.wildcraft.world.WildCraftWorld
+api-version: '1.21'
+load: STARTUP
+author: WILDCRAFT
+description: WILDCRAFT world generator - 8 elemental territories around a central spawn
+commands:
+  wcw:
+    description: WildCraftWorld admin command
+    usage: /<command> <info|tp|setup|lobby>
+permissions:
+  wildcraftworld.admin:
+    default: op
+  wildcraftworld.build:
+    default: op
