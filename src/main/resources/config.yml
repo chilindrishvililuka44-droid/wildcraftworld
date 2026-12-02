@@ -3,3 +3,36 @@ lobby:
   radius: 230                 # protected radius (no building, no PvP, no hostile mobs, no damage)
   teleport-on-join: first     # first = new players only, always, never
   spawn: {x: 0.5, y: 71.0, z: 58.5, yaw: 180.0}
+  npcs:                       # right-click traders in the castle courtyard; edit freely ("COST:amount -> RESULT:amount", "A:1 + B:2 -> C:1")
+    blacksmith:
+      title: "<gold>Blacksmith"
+      trades:
+        - "EMERALD:8 -> IRON_SWORD:1"
+        - "EMERALD:6 -> IRON_PICKAXE:1"
+        - "EMERALD:12 -> IRON_CHESTPLATE:1"
+        - "EMERALD:16 -> SHIELD:1"
+        - "EMERALD:32 -> DIAMOND_SWORD:1"
+        - "IRON_INGOT:8 -> EMERALD:1"
+    alchemist:
+      title: "<light_purple>Alchemist"
+      trades:
+        - "EMERALD:10 -> GOLDEN_APPLE:1"
+        - "EMERALD:12 -> ENDER_PEARL:2"
+        - "EMERALD:3 -> EXPERIENCE_BOTTLE:3"
+        - "EMERALD:2 -> COOKED_BEEF:16"
+        - "BLAZE_ROD:2 -> EMERALD:3"
+    cartographer:
+      title: "<aqua>Cartographer"
+      trades:
+        - "EMERALD:2 -> MAP:1"
+        - "EMERALD:3 -> COMPASS:1"
+        - "EMERALD:1 -> TORCH:32"
+        - "EMERALD:6 -> SPYGLASS:1"
+    trader:
+      title: "<green>Royal Trader"
+      trades:
+        - "DIAMOND:1 -> EMERALD:9"
+        - "EMERALD:9 -> DIAMOND:1"
+        - "GOLD_INGOT:4 -> EMERALD:1"
+        - "EMERALD:1 -> BREAD:8"
+        - "EMERALD:5 -> ARROW:32"

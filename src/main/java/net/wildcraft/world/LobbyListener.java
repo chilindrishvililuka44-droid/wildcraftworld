@@ -18,8 +18,16 @@ import org.bukkit.event.entity.FoodLevelChangeEvent;
 import org.bukkit.event.player.*;
 import org.bukkit.persistence.PersistentDataType;
 import org.bukkit.plugin.java.JavaPlugin;
+import net.kyori.adventure.text.Component;
+import org.bukkit.inventory.ItemStack;
+import org.bukkit.inventory.Merchant;
+import org.bukkit.inventory.MerchantRecipe;
 import java.time.Duration;
+import java.util.List;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.HashSet;
+import java.util.Set;
 import java.util.Map;
 import java.util.UUID;
 
@@ -28,6 +36,7 @@ public final class LobbyListener implements Listener {
     private static final MiniMessage MM = MiniMessage.miniMessage();
     private final JavaPlugin pl;
     private final Map<UUID, Long> cooldown = new HashMap<>();
+    private final Set<UUID> dusk = new HashSet<>();
 
     public LobbyListener(JavaPlugin pl) {
         this.pl = pl;
@@ -67,15 +76,44 @@ public final class LobbyListener implements Listener {
         if (inLobby(e.getLocation()) && e.getEntity() instanceof org.bukkit.entity.Monster) e.setCancelled(true);
     }
 
+    @EventHandler(ignoreCancelled = true)
+    public void onStand(PlayerArmorStandManipulateEvent e) {
+        if (e.getRightClicked().getPersistentDataContainer().has(LobbyBuilder.LOBBY_KEY, PersistentDataType.BYTE)) e.setCancelled(true);
+    }
+
     @EventHandler
     public void onNpc(PlayerInteractEntityEvent e) {
         String role = e.getRightClicked().getPersistentDataContainer().get(LobbyBuilder.NPC_KEY, PersistentDataType.STRING);
         if (role == null) return;
         e.setCancelled(true);
-        e.getPlayer().sendMessage(MM.deserialize(switch (role) {
-            case "quest" -> "<yellow>Quest Master: <gray>Quests are coming soon. Hunt monsters and clear dungeons in the meantime!";
-            default -> "<gold>Trader: <gray>The shop opens soon. Ask an admin to link a shop plugin to me.";
-        }));
+        Player p = e.getPlayer();
+        if (role.equals("quest")) { p.sendMessage(MM.deserialize("<yellow>Quest Master: <gray>Quests are coming soon. Hunt monsters and clear dungeons in the meantime!")); return; }
+        List<MerchantRecipe> list = recipes(role);
+        if (list.isEmpty()) { p.sendMessage(MM.deserialize("<gray>This trader has nothing to sell yet.")); return; }
+        Merchant m = Bukkit.createMerchant(MM.deserialize(pl.getConfig().getString("lobby.npcs." + role + ".title", "<gold>Trader")));
+        m.setRecipes(list);
+        p.openMerchant(m, true);
+    }
+
+    /** Trades come from config: "EMERALD:8 -> IRON_SWORD:1" or "A:1 + B:2 -> C:1". */
+    private List<MerchantRecipe> recipes(String role) {
+        List<MerchantRecipe> out = new ArrayList<>();
+        for (String line : pl.getConfig().getStringList("lobby.npcs." + role + ".trades")) {
+            try {
+                String[] sp = line.split("->");
+                MerchantRecipe r = new MerchantRecipe(item(sp[1]), 0, 100000, false);
+                for (String c : sp[0].split("\\+")) r.addIngredient(item(c));
+                out.add(r);
+            } catch (Exception ex) { pl.getLogger().warning("Bad trade '" + line + "' for " + role + ": " + ex.getMessage()); }
+        }
+        return out;
+    }
+
+    private ItemStack item(String s) {
+        String[] p = s.trim().split(":");
+        Material m = Material.matchMaterial(p[0].trim());
+        if (m == null) throw new IllegalArgumentException("unknown item " + p[0]);
+        return new ItemStack(m, p.length > 1 ? Integer.parseInt(p[1].trim()) : 1);
     }
 
     @EventHandler
@@ -83,13 +121,13 @@ public final class LobbyListener implements Listener {
         String mode = pl.getConfig().getString("lobby.teleport-on-join", "first");
         Location s = spawn();
         if (s == null || mode.equalsIgnoreCase("never")) return;
-        if (mode.equalsIgnoreCase("always") || !e.getPlayer().hasPlayedBefore()) e.getPlayer().teleport(s);
+        if (mode.equalsIgnoreCase("always") || !e.getPlayer().hasPlayedBefore()) { e.getPlayer().teleport(s); welcome(e.getPlayer(), 30L); }
     }
 
     @EventHandler
     public void onRespawn(PlayerRespawnEvent e) {
         Location s = spawn();
-        if (s != null && !e.isBedSpawn() && !e.isAnchorSpawn()) e.setRespawnLocation(s);
+        if (s != null && !e.isBedSpawn() && !e.isAnchorSpawn()) { e.setRespawnLocation(s); welcome(e.getPlayer(), 10L); }
     }
 
     /** Stepping on an element pad sends you to the start of that kingdom's road. */
@@ -114,8 +152,53 @@ public final class LobbyListener implements Listener {
         }
     }
 
+    private void welcome(Player p, long delay) {
+        Bukkit.getScheduler().runTaskLater(pl, () -> {
+            if (!p.isOnline()) return;
+            p.showTitle(Title.title(MM.deserialize("<gold><bold>WILDCRAFT"), MM.deserialize("<gray>Choose your element. Master your power. Rule the wild."),
+                    Title.Times.times(Duration.ofMillis(500), Duration.ofMillis(3000), Duration.ofMillis(800))));
+            p.playSound(p.getLocation(), Sound.UI_TOAST_CHALLENGE_COMPLETE, 1f, 1f);
+        }, delay);
+    }
+
+    /** Golden-hour sky for anyone inside the lobby, plus floating lights and a sky beam above the castle. */
+    private void ambience(World w) {
+        for (Player p : w.getPlayers()) {
+            boolean in = inLobby(p.getLocation());
+            if (in && dusk.add(p.getUniqueId())) { p.setPlayerTime(12800, false); p.setPlayerWeather(WeatherType.CLEAR); }
+            else if (!in && dusk.remove(p.getUniqueId())) { p.resetPlayerTime(); p.resetPlayerWeather(); }
+        }
+        for (UUID id : new ArrayList<>(dusk)) {
+            Player p = Bukkit.getPlayer(id);
+            if (p == null) { dusk.remove(id); continue; }
+            if (!p.getWorld().equals(w)) { dusk.remove(id); p.resetPlayerTime(); p.resetPlayerWeather(); }
+        }
+        boolean near = false;
+        for (Player p : w.getPlayers()) if (Math.hypot(p.getX(), p.getZ()) < 130) { near = true; break; }
+        if (!near) return;
+        java.util.concurrent.ThreadLocalRandom r = java.util.concurrent.ThreadLocalRandom.current();
+        for (int i = 0; i < 8; i++) {
+            double x = (r.nextDouble() - .5) * 110, z = (r.nextDouble() - .5) * 110, y = LobbyBuilder.Y + 2 + r.nextDouble() * 16;
+            w.spawnParticle(Particle.END_ROD, x, y, z, 1, 0, 0, 0, 0.01);
+            if (r.nextInt(3) == 0) w.spawnParticle(Particle.GLOW, x, y, z, 1, 0.2, 0.2, 0.2, 0);
+        }
+        Particle.DustOptions gold = new Particle.DustOptions(Color.fromRGB(255, 205, 60), 1.8f);
+        for (int y = LobbyBuilder.Y + 56; y <= LobbyBuilder.Y + 150; y += 4) w.spawnParticle(Particle.DUST, 0.5, y, 0.5, 2, 0.2, 0.5, 0.2, 0, gold);
+        for (Territory t : Territory.values()) {
+            double a = Math.toRadians(t.angleDeg());
+            w.spawnParticle(Particle.DUST, 26 * Math.cos(a) + 0.5, LobbyBuilder.Y + 64, 26 * Math.sin(a) + 0.5, 3, 0.5, 0.5, 0.5, 0, new Particle.DustOptions(colorOf(t), 1.5f));
+        }
+    }
+
+    private static Color colorOf(Territory t) {
+        return switch (t) { case FIRE -> Color.ORANGE; case EARTH -> Color.fromRGB(150, 110, 60); case NATURE -> Color.LIME; case OCEAN -> Color.AQUA;
+            case WIND -> Color.WHITE; case THUNDER -> Color.YELLOW; case VOID -> Color.PURPLE; case SHADOW -> Color.fromRGB(90, 40, 120); };
+    }
+
     private void beams() {
-        World w = lobbyWorld(); if (w == null || w.getPlayers().isEmpty()) return;
+        World w = lobbyWorld(); if (w == null) return;
+        ambience(w);
+        if (w.getPlayers().isEmpty()) return;
         for (Territory t : Territory.values()) {
             int[] c = LobbyBuilder.portalCenter(t);
             boolean near = false;

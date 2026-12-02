@@ -64,3 +64,9 @@ The lobby is protected (radius in `config.yml`): no building, no damage, no host
 New players spawn there (`lobby.teleport-on-join`), and respawn there when they have no bed.
 `/wcw lobby clear` removes the text displays and NPCs (not blocks).
 NPC shops and live leaderboards need a shop plugin / placeholder plugin; the NPCs and text boards are placed ready for that.
+
+### Lobby extras
+Water moat with bridges at the four gates, a glowing element-colored rune ring, eight element obelisks, a floating
+halo above the castle with a gold sky beam, drifting lights, and a permanent golden-hour sky for anyone inside the lobby
+(per player, resets when they leave). Players get a WILDCRAFT welcome title when they arrive or respawn.
+If you already built the lobby, run `/wcw lobby clear` then `/wcw lobby build` again to add the new parts (it overwrites in place).
